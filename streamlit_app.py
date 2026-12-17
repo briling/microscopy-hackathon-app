@@ -113,10 +113,11 @@ if using_example or uploaded_file is not None:
                 except (ImportError, OSError, RuntimeError, ValueError) as error:
                     st.error(f"Could not run the final U-Net: {error}")
 
+        thickness_area = prediction_area.container()
         if "membrane_mask" in st.session_state and prediction_area.button("Analyze the membrane thickness"):
             st.session_state.pop("thickness_figures", None)
             try:
-                with st.spinner("Determining membrane thickness…"):
+                with thickness_area, st.spinner("Determining membrane thickness…"):
                     from bmseg.thickness_report import thickness_figures
 
                     filename = EXAMPLE_PATH.name if using_example else uploaded_file.name
@@ -124,7 +125,7 @@ if using_example or uploaded_file is not None:
                         nexus_image, st.session_state["membrane_mask"], filename
                     )
             except (ImportError, OSError, RuntimeError, ValueError) as error:
-                st.error(f"Could not determine membrane thickness: {error}")
+                thickness_area.error(f"Could not determine membrane thickness: {error}")
 
         if "membrane_overlay" in st.session_state:
             prediction_area.image(
@@ -134,7 +135,7 @@ if using_example or uploaded_file is not None:
             )
 
         for caption, figure in st.session_state.get("thickness_figures", ())[:1]:
-            st.image(figure, caption=caption, output_format="PNG")
+            thickness_area.image(figure, caption=caption, output_format="PNG")
 
         st.text(calibration)
         st.image(preview)
