@@ -16,8 +16,8 @@ def metadata_text(value: object) -> str:
     return str(value)
 
 
-st.set_page_config(page_title="Microscopy image preview")
-st.title("Microscopy image preview")
+st.set_page_config(page_title="AI-Powered Basement Membrane Segmentation and Quantification")
+st.title("AI-Powered Basement Membrane Segmentation and Quantification")
 
 
 upload_column, example_column = st.columns([3, 1], vertical_alignment="center")
@@ -74,6 +74,9 @@ if using_example or uploaded_file is not None:
         if field_width is not None and field_height is not None:
             calibration += f"  |  Field of view: {field_width:.4g}×{field_height:.4g} µm"
 
+        if st.button("Find the basement membrane!"):
+            st.info("Basement membrane detection is pending model integration.")
+
         st.text(calibration)
         st.image(preview)
 
@@ -99,3 +102,9 @@ if using_example or uploaded_file is not None:
                         for name, entry in metadata[group].items()
                     ]
                     st.dataframe(rows, hide_index=True)
+
+st.link_button(
+    "View project on GitHub",
+    "https://github.com/GinzburgLev/microscopy-hackathon",
+    icon=":material/code:",
+)
