@@ -35,7 +35,10 @@ def clear_prediction() -> None:
     st.session_state.pop("thickness_figures", None)
 
 
-st.set_page_config(page_title="AI-Powered Basement Membrane Segmentation and Quantification")
+st.set_page_config(
+    page_title="AI-Powered Basement Membrane Segmentation and Quantification",
+    page_icon="🫁",
+)
 st.title("AI-Powered Basement Membrane Segmentation and Quantification")
 
 
