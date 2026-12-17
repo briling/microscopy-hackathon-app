@@ -1,3 +1,4 @@
+from math import isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -8,6 +9,7 @@ from bmseg.io.nexus import NexusImage
 
 
 EXAMPLE_PATH = Path(__file__).parent / "examples" / "Os80_IIb_46.nxs"
+CHECKPOINT_PATH = Path(__file__).parent / "models" / "unet_final.pt"
 
 
 def metadata_text(value: object) -> str:
@@ -16,12 +18,28 @@ def metadata_text(value: object) -> str:
     return str(value)
 
 
+@st.cache_resource
+def load_final_model():
+    import torch
+
+    from bmseg.segment.unet import UNetModel
+
+    model = UNetModel.load(CHECKPOINT_PATH)
+    torch.set_num_threads(min(torch.get_num_threads(), 4))
+    return model
+
+
+def clear_prediction() -> None:
+    st.session_state.pop("membrane_overlay", None)
+
+
 st.set_page_config(page_title="AI-Powered Basement Membrane Segmentation and Quantification")
 st.title("AI-Powered Basement Membrane Segmentation and Quantification")
 
 
 upload_column, example_column = st.columns([3, 1], vertical_alignment="center")
 if example_column.button("Example"):
+    clear_prediction()
     st.session_state.using_example = True
     # A new uploader key clears any previously uploaded file.
     st.session_state.upload_revision = st.session_state.get("upload_revision", 0) + 1
@@ -32,6 +50,7 @@ uploaded_file = upload_column.file_uploader(
     type=["nxs"],
     accept_multiple_files=False,
     key=f"nexus_upload_{st.session_state.get('upload_revision', 0)}",
+    on_change=clear_prediction,
 )
 if uploaded_file is not None:
     st.session_state.using_example = False
@@ -75,7 +94,27 @@ if using_example or uploaded_file is not None:
             calibration += f"  |  Field of view: {field_width:.4g}×{field_height:.4g} µm"
 
         if st.button("Find the basement membrane!"):
-            st.info("Basement membrane detection is pending model integration.")
+            clear_prediction()
+            if width is None or not isfinite(width) or width <= 0:
+                st.error("The U-Net requires a positive pixel width in nanometers.")
+            else:
+                try:
+                    with st.spinner("Finding the basement membrane…"):
+                        mask, _ = load_final_model().predict(nexus_image.image, width)
+                        original = preview.convert("RGB")
+                        red = Image.new("RGB", original.size, (255, 0, 0))
+                        st.session_state["membrane_overlay"] = Image.composite(
+                            red, original, Image.fromarray(mask)
+                        )
+                except (ImportError, OSError, RuntimeError, ValueError) as error:
+                    st.error(f"Could not run the final U-Net: {error}")
+
+        if "membrane_overlay" in st.session_state:
+            st.image(
+                st.session_state["membrane_overlay"],
+                caption="U-Net prediction in red",
+                output_format="PNG",
+            )
 
         st.text(calibration)
         st.image(preview)

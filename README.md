@@ -3,7 +3,9 @@
 From this directory, run the app with uv:
 
 ```bash
-uv run --no-project --with-requirements requirements.txt streamlit run streamlit_app.py
+uv venv --python 3.13
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python -m streamlit run streamlit_app.py
 ```
 
 Upload one TEM NeXus (`.nxs`) file or select **use example** to open the bundled
@@ -12,9 +14,16 @@ nanometers alongside the field of view in micrometers. Open
 **NeXus metadata** below the image for image dimensions and any available
 instrument and processing details.
 
+Select **Find the basement membrane!** to run the final U-Net on the current
+image. The red overlay appears below the button at the original image resolution.
+The app loads the saved final checkpoint from `models/unet_final.pt` and uses the
+same preprocessing, tiled prediction, and post-processing as
+`scripts/predict_from_checkpoints.py --sets final` in the hackathon repository.
+
 The app bundles `NexusImage` and its utility from `microscopy-hackathon` at
-commit `8afc7ac` so it can run from a standalone repository.
+commit `8afc7ac`, plus the U-Net and its dependencies from commit `250ee7c`,
+so it can run from a standalone repository.
 
 To deploy on [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy),
-place these files at the root of a GitHub repository and select
-`streamlit_app.py` as the main file path.
+place these files at the root of a GitHub repository, select
+`streamlit_app.py` as the main file path, and choose Python 3.13.
