@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lamina · basement membrane analysis (demo)</title>
+<meta name="claude:search" content="Interactive demo of an app that finds the alveolar basement membrane in TEM images with a U-Net and measures its thickness, with a live pipeline diagram">
+<style>
+:root{
+  --bg:#07090c;--panel:#0e1116;--panel2:#12161c;--line:#1f252e;--line2:#2a323d;
+  --ink:#e8edf3;--ink2:#9aa6b4;--ink3:#64707e;--acc:#5ee6c8;--acc2:#2bb59a;--accSoft:rgba(94,230,200,.12);
+  --warm:#f4a64a;--cool:#57b3f0;--r:14px;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+[data-theme="light"]{
+  --bg:#f4f6f8;--panel:#ffffff;--panel2:#f7f9fb;--line:#e3e8ee;--line2:#d3dae2;
+  --ink:#0d1520;--ink2:#4b5867;--ink3:#7b8796;--acc:#0e9f84;--acc2:#0b7f6a;--accSoft:rgba(14,159,132,.10);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{min-height:100vh;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+#bgnet{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.55}
+.wrap{position:relative;z-index:1;max-width:1320px;margin:0 auto;padding:20px 24px 48px}
+header{display:flex;align-items:center;gap:14px;padding:6px 0 22px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.01em;font-size:17px}
+.logo svg{display:block}
+.tag{font-size:12px;color:var(--ink3);border:1px solid var(--line2);border-radius:999px;padding:3px 10px}
+header .sp{flex:1}
+.status{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ink3)}
+.status.run .dot{background:var(--acc);box-shadow:0 0 0 4px var(--accSoft)}
+.status.done .dot{background:var(--acc)}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:18px}
+.card{background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:var(--r);padding:18px;backdrop-filter:blur(6px)}
+.card h2{font-size:13px;font-weight:600;margin:0 0 12px;color:var(--ink2);letter-spacing:.02em}
+.side{display:flex;flex-direction:column;gap:18px}
+.drop{border:1.5px dashed var(--line2);border-radius:12px;padding:18px 14px;text-align:center;color:var(--ink3);font-size:12.5px;cursor:pointer;transition:border-color .2s,background .2s}
+.drop:hover{border-color:var(--acc2);background:var(--accSoft)}
+.drop b{display:block;color:var(--ink);font-weight:600;font-size:13.5px;margin-bottom:2px}
+.file{margin-top:12px;display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:var(--panel2);border:1px solid var(--line)}
+.file img{width:44px;height:44px;border-radius:7px;object-fit:cover}
+.file .n{font-weight:600;font-size:13px}
+.file .m{font-size:11.5px;color:var(--ink3)}
+.btn{width:100%;display:flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:11px;padding:12px 14px;font:inherit;font-weight:600;font-size:14px;cursor:pointer;transition:transform .15s,opacity .2s,background .2s}
+.btn:active{transform:scale(.985)}
+.btn.pri{background:var(--acc);color:#04140f}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line2);margin-top:10px}
+.btn:disabled{opacity:.35;cursor:default}
+.steps{list-style:none;margin:0;padding:0;font-size:12.5px}
+.steps li{display:flex;gap:10px;align-items:center;padding:6px 0;color:var(--ink3);transition:color .3s}
+.steps li i{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);flex:none;position:relative}
+.steps li.on{color:var(--ink)} .steps li.on i{border-color:var(--acc)}
+.steps li.on i:after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--acc);animation:pulse 1s infinite alternate}
+.steps li.ok{color:var(--ink2)} .steps li.ok i{background:var(--acc);border-color:var(--acc)}
+@keyframes pulse{from{opacity:.35}to{opacity:1}}
+.main{display:flex;flex-direction:column;gap:18px;min-width:0}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px}
+.viewer{position:relative;padding:0;overflow:hidden}
+.vhead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.vhead .t{font-size:13px;font-weight:600;color:var(--ink2);flex:1}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg button{border:0;background:transparent;color:var(--ink3);font:inherit;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer}
+.seg button.a{background:var(--line);color:var(--ink)}
+.seg button:disabled{opacity:.4;cursor:default}
+.canvasbox{position:relative;aspect-ratio:1/1;background:#000}
+#view{width:100%;height:100%;display:block}
+.zoom{position:absolute;top:12px;left:12px;display:flex;gap:4px;align-items:center;background:rgba(5,8,12,.7);padding:4px;border-radius:10px}
+.zoom button{width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:#e8edf3;font:inherit;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.zoom button:hover{background:rgba(255,255,255,.1)}
+.zoom span{font-size:11.5px;color:#cfd8e2;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+#view{cursor:zoom-in}#view.zoomed{cursor:grab}#view.drag{cursor:grabbing}
+.hud{position:absolute;left:12px;bottom:12px;right:12px;display:flex;justify-content:space-between;font-size:11.5px;color:#cfd8e2;pointer-events:none;font-variant-numeric:tabular-nums}
+.hud span{background:rgba(5,8,12,.62);padding:4px 8px;border-radius:7px}
+.legend{position:absolute;top:12px;right:12px;background:rgba(5,8,12,.7);padding:8px 10px;border-radius:9px;font-size:11px;color:#cfd8e2;display:none}
+.legend .bar{width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,#57b3f0,#5ee6c8,#f4d35e,#f4a64a);margin:5px 0 3px}
+.legend .ax{display:flex;justify-content:space-between;color:#9aa6b4}
+.log{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.65;height:100%;min-height:300px;max-height:520px;overflow:auto;color:var(--ink2);padding:0}
+.log .l{white-space:pre-wrap;animation:fin .25s ease-out}
+.log .l b{color:var(--acc);font-weight:500}
+.log .l em{color:var(--ink3);font-style:normal}
+@keyframes fin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.arch{padding:16px 16px 10px}
+.archhead{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.archhead h2{margin:0}
+.archhead .s{font-size:12px;color:var(--ink3)}
+#archsvg{width:100%;min-width:760px;height:auto;display:block}.archscroll{overflow-x:auto}
+.node rect.b{fill:var(--panel2);stroke:var(--line2);stroke-width:1.2;transition:fill .35s,stroke .35s}
+.node text{fill:var(--ink3);font-size:13px;font-weight:500;transition:fill .35s}
+.node text.sub{font-size:10.5px;font-weight:400}
+.node rect.halo{fill:none;stroke:var(--acc);stroke-width:1;opacity:0}
+.node.on rect.b{fill:var(--accSoft);stroke:var(--acc)}
+.node.on text{fill:var(--ink)}
+.node.on rect.halo{animation:halo 1.2s ease-out infinite}
+.node.ok rect.b{stroke:var(--acc2)}
+.node.ok text{fill:var(--ink2)}
+@keyframes halo{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.18)}}
+.node rect.halo{transform-box:fill-box;transform-origin:center}
+.blk{fill:var(--panel2);stroke:var(--line2);stroke-width:1.2;transition:fill .3s,stroke .3s}
+.blk.on{fill:var(--acc);stroke:var(--acc)}
+.blk.ok{fill:var(--accSoft);stroke:var(--acc2)}
+.edge{fill:none;stroke:var(--line2);stroke-width:1.4;transition:stroke .3s}
+.edge.on{stroke:var(--acc);stroke-dasharray:5 6;animation:flow .6s linear infinite}
+.edge.ok{stroke:var(--acc2)}
+.skip{fill:none;stroke:var(--line2);stroke-width:1;stroke-dasharray:2 4;transition:stroke .3s}
+.skip.on{stroke:var(--acc)}
+@keyframes flow{to{stroke-dashoffset:-11}}
+.grp{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
+.grpl{fill:var(--ink3);font-size:10.5px;letter-spacing:.04em}
+.results{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kpi .k{font-size:12px;color:var(--ink3)}
+.kpi .v{font-size:26px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:2px}
+.kpi .v small{font-size:13px;font-weight:500;color:var(--ink2);margin-left:3px}
+.kpi .d{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.res2{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;margin-top:16px}
+#hist{width:100%;height:auto;display:block}
+.hbar{fill:var(--acc2);transition:fill .15s}
+.hbar:hover{fill:var(--acc)}
+.axis text{fill:var(--ink3);font-size:10.5px}
+.axis line,.axis path{stroke:var(--line2)}
+.interp h3{font-size:14px;margin:0 0 8px;font-weight:650}
+.interp p{margin:0 0 10px;color:var(--ink2);font-size:13.2px}
+.interp p b{color:var(--ink);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--accSoft);color:var(--acc);font-weight:600;margin-bottom:10px}
+.locked{position:relative}
+.locked:after{content:attr(data-msg);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--panel) 82%,transparent);border-radius:var(--r);color:var(--ink3);font-size:13px;backdrop-filter:blur(2px)}
+#tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:6px 9px;font-size:12px;color:var(--ink);display:none;z-index:9;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.note{font-size:11.5px;color:var(--ink3);margin-top:22px;text-align:center}
+@media (max-width:1100px){.top{grid-template-columns:1fr}.log{max-height:220px;min-height:160px}}
+@media (max-width:820px){.grid{grid-template-columns:1fr}.results{grid-template-columns:repeat(2,minmax(0,1fr))}.res2{grid-template-columns:1fr}.wrap{padding:14px 12px 40px}header .tag{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="bgnet" aria-hidden="true"></canvas>
+<div class="wrap">
+<header>
+  <div class="logo">
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" fill="none" stroke="var(--acc)" stroke-width="1.6"/><path d="M5 16 C9 9, 15 19, 21 10" fill="none" stroke="var(--acc)" stroke-width="2.2" stroke-linecap="round"/></svg>
+    Lamina
+  </div>
+  <span class="tag">Basement membrane segmentation &amp; thickness · TEM</span>
+  <div class="sp"></div>
+  <div class="status" id="status"><span class="dot"></span><span id="stxt">Ready</span></div>
+</header>
+
+<div class="grid">
+  <aside class="side">
+    <div class="card">
+      <h2>Input</h2>
+      <div class="drop" id="drop" tabindex="0" role="button"><b>Drop a NeXus file</b>.nxs from the TEM, any magnification</div>
+      <div class="file"><img src="raw44.jpg" alt=""><div><div class="n">Os80_IIb_44.nxs</div><div class="m">2048 × 2048 · 3.38 nm/px · example</div></div></div>
+      <div style="margin-top:16px">
+        <button class="btn pri" id="bSeg"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>Find the basement membrane</button>
+        <button class="btn sec" id="bThk" disabled>Measure thickness</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Run</h2>
+      <ul class="steps" id="steps">
+        <li data-s="load"><i></i>Read NeXus image</li>
+        <li data-s="prep"><i></i>Resample + context channels</li>
+        <li data-s="unet"><i></i>U-Net inference</li>
+        <li data-s="post"><i></i>Clean-up → membrane mask</li>
+        <li data-s="cl"><i></i>Centre-line + profiles</li>
+        <li data-s="edge"><i></i>Edge tracking</li>
+        <li data-s="stats"><i></i>Thickness statistics</li>
+      </ul>
+    </div>
+  </aside>
+
+  <section class="main">
+    <div class="top">
+      <div class="card viewer">
+        <div class="vhead"><span class="t">Os80_IIb_44</span>
+          <div class="seg" role="tablist"><button class="a" data-v="raw">Image</button><button data-v="mask" disabled>Membrane</button><button data-v="thk" disabled>Thickness</button></div>
+        </div>
+        <div class="canvasbox">
+          <canvas id="view" width="1024" height="1024" aria-label="TEM image with prediction overlay"></canvas>
+          <div class="zoom" aria-label="Zoom"><button id="zOut" title="Zoom out" aria-label="Zoom out">−</button><span id="zLbl">100%</span><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button><button id="zFit" title="Fit image" aria-label="Fit image"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button></div>
+          <div class="legend" id="legend">Local thickness<div class="bar"></div><div class="ax"><span>60</span><span>120</span><span>180+ nm</span></div></div>
+          <div class="hud"><span id="hudl">field of view 6.9 µm</span><span id="hudr">idle</span></div>
+        </div>
+      </div>
+      <div class="card"><h2>Live log</h2><div class="log" id="log"><div class="l"><em>Waiting for a run. Press “Find the basement membrane”.</em></div></div></div>
+    </div>
+
+    <div class="card arch">
+      <div class="archhead"><h2>Under the hood</h2><span class="s">Each block lights up while it runs</span></div>
+      <div class="archscroll"><svg id="archsvg" viewBox="0 0 1120 330" role="img" aria-label="Pipeline and U-Net architecture diagram"></svg></div>
+    </div>
+
+    <div class="card locked" id="resCard" data-msg="Results appear after “Measure thickness”">
+      <h2>Results</h2>
+      <div class="results">
+        <div class="kpi"><div class="k">Median thickness</div><div class="v" id="kMed">–</div><div class="d">this image</div></div>
+        <div class="kpi"><div class="k">Typical range (P10–P90)</div><div class="v" id="kRng">–</div><div class="d">80% of profiles fall here</div></div>
+        <div class="kpi"><div class="k">Profiles measured</div><div class="v" id="kN">–</div><div class="d">one every 40 nm along the membrane</div></div>
+        <div class="kpi"><div class="k">Segmentation confidence</div><div class="v" id="kF1">–</div><div class="d">held-out F1 for this image</div></div>
+      </div>
+      <div class="res2">
+        <div><h2 style="margin-top:4px">Thickness distribution</h2><svg id="hist" viewBox="0 0 520 230" role="img" aria-label="Histogram of local thickness"></svg></div>
+        <div class="interp">
+          <span class="pill">Interpretation</span>
+          <h3>A typical, mostly continuous membrane with uneven thickness</h3>
+          <p><b>Typical overall.</b> The median of 111 nm sits inside the range we see across the dataset: per-image medians run from about 65 to 130 nm, with a dataset median of about 99 nm over 39 images.</p>
+          <p><b>Not uniform.</b> Thickness varies roughly twofold along the membrane (79 to 168 nm for the middle 80%). The thick stretches can be real, for example where two basal laminae fuse, or come from the section cutting the membrane at an angle, which makes it look wider. The map shows where they are, so they can be checked by eye.</p>
+          <p><b>Trustworthy segmentation.</b> The membrane is found in 3 pieces, so it is largely continuous. On this image the model scored F1 0.92 against the manual annotation when it had not seen it in training, and the image is not on the review list.</p>
+          <p style="color:var(--ink3);font-size:12px">This is a measurement, not a diagnosis. Its value is in comparing samples or conditions measured the same way.</p>
+        </div>
+      </div>
+    </div>
+    <div class="note">Demo: replays a real run of our pipeline on example image Os80_IIb_44 with precomputed results. In the live app the same steps run on the uploaded file.</div>
+  </section>
+</div>
+</div>
+<div id="tip"></div>
+
+<script>
+const TH = {"pts": [[242.4, 163.7, 183.5], [237.6, 160.2, 183.5], [232.7, 157.0, 186.9], [227.5, 154.3, 190.2], [222.1, 151.9, 202.0], [216.6, 149.9, 213.8], [210.9, 148.2, 217.2], [205.2, 147.0, 220.5], [199.4, 146.1, 220.5], [193.5, 145.4, 223.9], [187.6, 145.0, 229.0], [181.7, 144.9, 232.3], [175.8, 145.0, 235.7], [169.9, 145.4, 239.1], [164.0, 146.0, 244.1], [158.2, 146.8, 244.1], [152.4, 147.9, 244.1], [146.6, 149.1, 244.1], [140.9, 150.5, 244.1], [135.2, 151.9, 247.5], [129.6, 153.5, 247.5], [124.0, 155.1, 247.5], [118.3, 156.7, 250.8], [112.7, 158.3, 255.9], [107.0, 159.8, 259.3], [101.3, 160.9, 262.6], [95.5, 161.9, 266.0], [89.6, 162.7, 271.0], [83.7, 163.4, 274.4], [77.9, 164.3, 281.1], [72.2, 165.7, 281.1], [66.6, 167.3, 284.5], [61.3, 169.8, 284.5], [56.1, 172.6, 284.5], [51.3, 176.0, 284.5], [266.7, 178.6, 111.1], [272.1, 180.8, 111.1], [277.5, 183.0, 111.1], [283.1, 185.0, 114.5], [288.6, 186.9, 114.5], [294.2, 188.7, 117.8], [299.8, 190.5, 117.8], [305.4, 192.4, 117.8], [310.9, 194.4, 117.8], [316.4, 196.6, 117.8], [321.7, 199.2, 117.8], [326.7, 202.1, 117.8], [331.5, 205.4, 121.2], [336.1, 209.2, 121.2], [340.3, 213.2, 121.2], [344.3, 217.6, 121.2], [348.2, 222.0, 126.3], [351.9, 226.5, 126.3], [355.7, 231.0, 126.3], [359.5, 235.5, 126.3], [363.4, 239.9, 129.6], [367.3, 244.3, 129.6], [371.0, 248.9, 129.6], [374.4, 253.6, 129.6], [377.8, 258.4, 129.6], [380.9, 263.4, 129.6], [384.2, 268.3, 126.3], [387.8, 272.9, 111.1], [392.0, 276.9, 102.7], [396.9, 280.2, 96.0], [402.3, 282.3, 87.5], [408.0, 283.6, 82.5], [413.9, 284.1, 82.5], [419.8, 284.2, 82.5], [425.7, 283.9, 82.5], [431.6, 283.7, 79.1], [437.5, 283.3, 79.1], [443.4, 283.1, 79.1], [449.3, 283.2, 75.8], [455.2, 283.6, 75.8], [461.0, 284.3, 75.8], [466.8, 285.4, 75.8], [472.5, 287.0, 80.8], [478.0, 289.0, 75.8], [483.4, 291.3, 75.8], [488.6, 294.1, 79.1], [493.4, 297.4, 79.1], [498.1, 300.9, 79.1], [502.4, 304.8, 79.1], [506.6, 308.9, 79.1], [510.8, 313.1, 79.1], [514.9, 317.2, 79.1], [519.1, 321.4, 79.1], [523.2, 325.5, 79.1], [527.2, 329.8, 79.1], [530.8, 334.4, 84.2], [534.5, 339.0, 84.2], [538.1, 343.7, 84.2], [541.8, 348.2, 84.2], [545.9, 352.4, 84.2], [550.3, 356.2, 87.5], [555.1, 359.7, 87.5], [560.3, 362.5, 87.5], [565.5, 365.0, 92.6], [571.0, 367.0, 92.6], [576.7, 368.6, 92.6], [582.5, 369.8, 92.6], [588.3, 370.7, 92.6], [594.2, 371.5, 92.6], [600.1, 372.2, 92.6], [605.9, 372.8, 92.6], [611.8, 373.8, 92.6], [617.6, 374.9, 96.0], [623.3, 376.3, 99.3], [628.9, 378.0, 106.1], [634.4, 380.1, 111.1], [639.7, 382.7, 117.8], [644.9, 385.6, 121.2], [649.6, 388.9, 127.9], [654.2, 392.5, 127.9], [658.3, 396.7, 133.0], [668.0, 411.3, 148.1], [670.5, 416.6, 151.5], [672.9, 422.0, 151.5], [675.3, 427.4, 151.5], [678.0, 432.6, 151.5], [680.8, 437.7, 151.5], [684.1, 442.6, 151.5], [687.4, 447.4, 151.5], [691.1, 452.0, 151.5], [694.7, 456.5, 151.5], [698.6, 461.1, 151.5], [702.3, 465.6, 151.5], [706.1, 470.0, 151.5], [709.8, 474.5, 151.5], [713.5, 479.1, 151.5], [717.1, 483.7, 151.5], [720.7, 488.3, 151.5], [724.3, 492.9, 151.5], [727.7, 497.7, 151.5], [730.9, 502.6, 151.5], [733.7, 507.7, 151.5], [736.0, 513.1, 148.1], [738.0, 518.7, 148.1], [739.4, 524.4, 148.1], [740.8, 530.2, 144.8], [742.2, 535.9, 144.8], [743.6, 541.6, 139.7], [745.1, 547.3, 136.4], [746.8, 552.9, 133.0], [748.8, 558.4, 129.6], [750.8, 563.9, 129.6], [753.2, 569.4, 129.6], [755.6, 574.7, 129.6], [758.0, 580.1, 126.3], [760.4, 585.4, 121.2], [762.7, 590.8, 121.2], [765.0, 596.2, 121.2], [767.2, 601.6, 121.2], [769.4, 607.1, 121.2], [771.6, 612.6, 121.2], [773.9, 618.0, 121.2], [776.0, 623.5, 121.2], [778.1, 629.0, 126.3], [780.2, 634.5, 129.6], [781.9, 640.1, 139.7], [783.1, 645.9, 148.1], [784.1, 651.7, 159.9], [784.9, 657.6, 163.3], [785.7, 663.4, 168.4], [786.6, 669.3, 168.4], [787.7, 675.1, 168.4], [789.2, 680.7, 168.4], [790.9, 686.3, 171.7], [793.0, 691.8, 171.7], [795.0, 697.4, 171.7], [796.7, 702.9, 168.4], [798.3, 708.6, 168.4], [799.4, 714.4, 168.4], [800.1, 720.3, 168.4], [800.4, 726.2, 168.4], [733.9, 780.2, 84.2], [735.8, 785.8, 84.2], [738.0, 791.3, 84.2], [740.0, 796.7, 84.2], [742.2, 802.2, 84.2], [744.4, 807.6, 87.5], [746.7, 813.0, 99.3], [749.1, 818.4, 99.3], [751.4, 823.8, 99.3], [753.8, 829.1, 99.3], [755.9, 834.6, 99.3], [758.3, 839.9, 99.3], [760.4, 845.4, 99.3], [762.5, 850.9, 94.3], [764.6, 856.4, 97.6], [766.7, 861.9, 97.6], [768.9, 867.4, 97.6], [771.0, 872.9, 97.6], [773.3, 878.3, 97.6], [775.6, 883.7, 97.6], [778.0, 889.0, 97.6], [780.6, 894.3, 97.6], [783.2, 899.6, 97.6], [785.8, 904.8, 97.6], [788.5, 910.1, 102.7], [791.1, 915.4, 102.7], [793.9, 920.6, 102.7], [796.4, 925.8, 102.7], [799.0, 931.1, 102.7], [801.4, 936.5, 102.7], [803.5, 942.0, 102.7], [805.7, 947.4, 106.1], [807.7, 953.0, 106.1], [809.8, 958.4, 106.1], [812.0, 963.8, 106.1], [814.4, 969.2, 106.1], [816.9, 974.5, 106.1], [819.8, 979.6, 106.1], [772.4, 985.3, 129.6], [769.6, 980.3, 129.6], [766.6, 975.3, 129.6], [764.1, 970.1, 129.6], [761.2, 965.2, 129.6], [758.0, 960.4, 129.6], [754.7, 955.5, 129.6], [751.3, 950.8, 129.6], [747.8, 946.2, 129.6], [744.8, 941.3, 133.0], [741.8, 936.3, 133.0], [739.1, 931.2, 136.4], [736.8, 925.9, 141.4], [734.4, 920.7, 141.4], [732.4, 915.2, 141.4], [729.9, 910.0, 141.4], [727.4, 904.8, 141.4], [724.2, 900.0, 141.4], [720.8, 895.3, 141.4], [717.0, 891.0, 141.4], [713.2, 886.7, 141.4], [709.1, 882.5, 141.4], [705.6, 877.9, 141.4], [702.1, 873.3, 141.4], [698.9, 868.5, 136.4], [695.5, 863.8, 126.3], [692.4, 859.0, 117.8], [689.1, 854.2, 106.1], [685.9, 849.3, 99.3], [682.6, 844.6, 96.0], [679.4, 839.7, 96.0], [676.5, 834.8, 96.0], [673.7, 829.7, 96.0], [670.5, 824.9, 96.0], [667.1, 820.2, 96.0], [663.7, 815.5, 96.0], [660.4, 810.7, 96.0], [656.6, 806.4, 96.0], [653.0, 801.8, 96.0], [649.5, 797.2, 96.0], [646.4, 792.4, 90.9], [643.3, 787.4, 87.5], [640.5, 782.3, 84.2], [637.7, 777.3, 79.1], [634.9, 772.2, 79.1], [631.8, 767.4, 79.1], [628.2, 762.8, 75.8], [624.1, 758.7, 75.8], [619.7, 754.9, 75.8], [615.0, 751.6, 75.8], [610.3, 748.2, 70.7], [605.6, 744.9, 75.8], [600.9, 741.5, 75.8], [596.3, 738.0, 72.4], [591.7, 734.6, 69.0], [586.8, 731.5, 65.7], [581.7, 728.7, 65.7], [576.4, 726.5, 65.7], [570.9, 724.7, 65.7], [565.2, 723.5, 69.0], [559.4, 722.5, 72.4], [553.6, 721.6, 80.8], [547.8, 720.7, 92.6], [542.1, 719.2, 96.0], [536.5, 717.6, 99.3], [531.2, 715.1, 102.7], [526.2, 712.3, 102.7], [521.7, 708.5, 106.1], [517.4, 704.6, 109.4], [513.5, 700.3, 112.8], [509.6, 696.1, 117.8], [506.0, 691.5, 117.8], [502.6, 686.9, 117.8], [499.1, 682.3, 117.8], [495.5, 677.8, 112.8], [492.2, 673.2, 109.4], [488.1, 668.9, 106.1], [483.7, 665.1, 102.7], [479.0, 661.9, 94.3], [474.1, 658.8, 87.5], [463.0, 655.2, 69.0], [457.3, 654.4, 60.6], [451.5, 654.8, 57.2], [445.7, 655.7, 53.9], [440.0, 657.0, 53.9], [434.2, 657.8, 57.2], [428.5, 659.0, 57.2], [422.7, 659.8, 57.2], [416.8, 660.1, 57.2], [410.9, 660.5, 57.2], [405.0, 660.6, 60.6], [399.1, 660.6, 64.0], [393.2, 660.5, 75.8], [387.3, 660.3, 84.2], [381.4, 659.7, 87.5], [375.7, 658.6, 90.9], [369.9, 657.9, 94.3], [364.0, 657.4, 99.3], [358.2, 656.7, 102.7], [352.3, 656.3, 102.7], [346.4, 655.8, 102.7], [340.6, 654.9, 102.7], [334.7, 654.3, 102.7], [329.0, 653.2, 102.7], [323.3, 652.2, 102.7], [317.6, 650.9, 102.7], [311.9, 649.5, 102.7], [306.1, 648.3, 102.7], [300.4, 647.0, 102.7], [294.8, 645.5, 102.7], [289.2, 643.9, 102.7], [283.6, 642.2, 99.3], [277.9, 640.8, 99.3], [272.1, 639.6, 99.3], [266.4, 638.5, 99.3], [260.5, 638.0, 97.6], [254.7, 637.7, 97.6], [248.8, 637.6, 101.0], [243.1, 638.7, 101.0], [237.5, 640.3, 101.0], [232.2, 642.5, 106.1], [227.3, 645.7, 106.1], [222.7, 649.2, 106.1], [218.3, 653.0, 106.1], [214.3, 657.0, 106.1], [210.2, 661.3, 106.1], [206.4, 665.6, 106.1], [202.5, 670.0, 106.1], [198.8, 674.5, 106.1], [195.1, 679.0, 106.1], [191.7, 683.8, 106.1], [188.4, 688.6, 106.1], [185.3, 693.4, 106.1], [182.6, 698.5, 106.1], [179.7, 703.5, 106.1], [176.9, 708.5, 106.1], [174.4, 713.7, 106.1], [172.2, 719.1, 106.1], [169.9, 724.4, 106.1], [168.1, 729.9, 106.1], [166.2, 735.3, 111.1], [164.4, 740.8, 114.5], [162.5, 746.3, 117.8], [160.5, 751.7, 122.9], [158.0, 756.9, 126.3], [155.2, 762.0, 129.6], [151.8, 766.8, 129.6], [148.1, 771.2, 129.6], [144.2, 775.4, 129.6], [139.8, 779.1, 133.0], [135.2, 782.7, 133.0], [130.4, 786.0, 133.0], [125.3, 788.8, 127.9], [120.4, 791.6, 124.6], [115.3, 794.4, 121.2], [110.1, 797.1, 122.9], [104.7, 799.3, 117.8], [99.4, 801.5, 114.5], [93.9, 803.4, 111.1], [88.5, 805.6, 111.1], [83.2, 807.8, 111.1], [78.0, 810.3, 111.1], [72.8, 813.0, 111.1], [67.7, 815.6, 111.1], [62.8, 818.7, 111.1], [58.5, 822.6, 111.1], [61.8, 854.3, 143.1], [65.8, 858.6, 143.1], [69.6, 862.9, 143.1], [73.4, 867.3, 143.1], [76.9, 871.9, 143.1], [80.6, 876.3, 143.1], [84.3, 880.8, 143.1], [87.7, 885.5, 143.1], [90.8, 890.4, 143.1], [94.3, 895.0, 143.1], [98.1, 899.3, 143.1], [102.1, 903.4, 143.1], [106.0, 907.7, 143.1], [110.2, 911.6, 143.1], [114.3, 915.5, 143.1], [118.6, 919.6, 151.5], [122.9, 923.4, 154.9], [126.8, 927.7, 151.5], [130.5, 932.2, 151.5], [134.1, 936.7, 151.5], [137.5, 941.4, 151.5], [140.8, 946.1, 151.5], [144.2, 950.8, 151.5], [148.0, 955.2, 151.5], [152.1, 959.3, 151.5], [156.1, 963.4, 148.1], [160.1, 967.6, 144.8], [163.9, 971.9, 139.7], [167.7, 976.2, 139.7]], "hist": [0, 2, 8, 9, 31, 26, 15, 68, 47, 21, 29, 31, 34, 38, 2, 1, 12, 2, 2], "edges": [40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 152, 160, 168, 176, 184, 192], "n": 409, "median": 111.1, "p10": 79.1, "p90": 168.4, "mean": 123.7};
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = s => document.querySelector(s);
+const sleep = ms => RM ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+
+/* ---------- background node network ---------- */
+(function(){
+  const c=$('#bgnet'),x=c.getContext('2d');let W,H,P=[];
+  function rs(){W=c.width=innerWidth;H=c.height=innerHeight;P=Array.from({length:Math.min(70,Math.round(W*H/22000))},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.18,vy:(Math.random()-.5)*.18}));}
+  rs();addEventListener('resize',rs);
+  function col(){return getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||'#5ee6c8'}
+  function draw(){
+    x.clearRect(0,0,W,H);const a=col();
+    for(const p of P){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1;}
+    x.strokeStyle=a;x.fillStyle=a;
+    for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const dx=P[i].x-P[j].x,dy=P[i].y-P[j].y,d=Math.hypot(dx,dy);if(d<150){x.globalAlpha=(1-d/150)*.18;x.beginPath();x.moveTo(P[i].x,P[i].y);x.lineTo(P[j].x,P[j].y);x.stroke();}}
+    x.globalAlpha=.45;for(const p of P){x.beginPath();x.arc(p.x,p.y,1.4,0,7);x.fill();}
+    x.globalAlpha=1;if(!RM)requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+/* ---------- architecture diagram ---------- */
+const NS='http://www.w3.org/2000/svg';const svg=$('#archsvg');
+function el(t,a,p){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e;}
+const N={};
+function node(id,x,y,label,sub,w){w=w||104;const g=el('g',{class:'node',id:'n_'+id});
+  el('rect',{class:'halo',x:x-w/2,y:y-19,width:w,height:38,rx:10},g);
+  el('rect',{class:'b',x:x-w/2,y:y-19,width:w,height:38,rx:10},g);
+  el('text',{x:x,y:sub?y-2:y+4,'text-anchor':'middle'},g).textContent=label;
+  if(sub)el('text',{class:'sub',x:x,y:y+11,'text-anchor':'middle'},g).textContent=sub;
+  N[id]={g,x,y,w};return g;}
+const E={};
+function edge(id,d){E[id]=el('path',{class:'edge',d});}
+// groups
+el('rect',{class:'grp',x:8,y:20,width:330,height:150,rx:14});el('text',{class:'grpl',x:22,y:38}).textContent='INPUT';
+el('rect',{class:'grp',x:350,y:20,width:420,height:150,rx:14});el('text',{class:'grpl',x:364,y:38}).textContent='U-NET  ·  RESNET18 ENCODER  ·  14.3 M PARAMETERS';
+el('rect',{class:'grp',x:782,y:20,width:330,height:150,rx:14});el('text',{class:'grpl',x:796,y:38}).textContent='POST-PROCESSING';
+el('rect',{class:'grp',x:8,y:200,width:1104,height:118,rx:14});el('text',{class:'grpl',x:22,y:218}).textContent='THICKNESS MEASUREMENT';
+// edges first (under nodes)
+edge('e1','M110 100 H118');edge('e2','M214 100 H222');edge('e3','M330 100 H372');
+edge('e4','M744 100 H806');edge('e5','M910 100 H922');edge('e6','M1026 100 Q1060 100 1060 130 V180 Q1060 190 1050 190 H80 Q66 190 66 205 V250');
+edge('e7','M118 262 H150');edge('e8','M358 262 H390');edge('e9','M598 262 H630');edge('e10','M838 262 H870');
+node('load',60,100,'Read NeXus','3.38 nm/px',100);
+node('rs',166,100,'Resample','8 nm grid',96);
+node('ctx',276,100,'Context','air · dark bodies',108);
+node('tile',858,100,'Tile & stitch','25 tiles · 256²');
+node('hyst',974,100,'Hysteresis','hi 0.5 · lo 0.3');
+node('cl',66,262,'Centre-line','skeleton',104);
+// thickness row longer nodes
+node('norm',254,262,'Normal profiles','every 40 nm',200);
+node('edge',494,262,'Edge tracking','both membrane borders',200);
+node('stat',734,262,'Statistics','median · P10–P90',200);
+node('rep',990,262,'Report','map · histogram · CSV',230);
+// U-Net blocks
+const lv=[[392,62,88],[432,76,60],[468,90,40],[500,102,26],[528,112,16]];
+const B={enc:[],dec:[]};
+lv.forEach((l,i)=>{B.enc.push(el('rect',{class:'blk',x:l[0],y:l[1],width:18,height:l[2],rx:4}));});
+const bott=el('rect',{class:'blk',x:556,y:118,width:22,height:12,rx:4});
+const dx=[606,640,672,704];const dl=[lv[3],lv[2],lv[1],lv[0]];
+dx.forEach((x,i)=>{const l=dl[i];B.dec.push(el('rect',{class:'blk',x:x,y:l[1],width:18,height:l[2],rx:4}));});
+const out=el('rect',{class:'blk',x:732,y:62,width:10,height:88,rx:3});
+const skips=[];[[0,3],[1,2],[2,1],[3,0]].forEach(([e,d])=>{const ey=lv[e][1]+lv[e][2]/2;skips.push(el('path',{class:'skip',d:`M${lv[e][0]+18} ${ey} H${dx[d]}`}));});
+const uE=[];for(let i=0;i<lv.length-1;i++)uE.push(el('path',{class:'edge',d:`M${lv[i][0]+18} ${lv[i][1]+lv[i][2]-6} L${lv[i+1][0]} ${lv[i+1][1]+lv[i+1][2]-4}`}));
+el('text',{class:'grpl',x:440,y:162}).textContent='encoder ↓';el('text',{class:'grpl',x:640,y:162}).textContent='decoder ↑';
+
+function setN(id,s){const g=N[id].g;g.classList.remove('on','ok');if(s)g.classList.add(s);}
+function setE(id,s){const e=E[id];e.classList.remove('on','ok');if(s)e.classList.add(s);}
+function setB(e,s){e.classList.remove('on','ok');if(s)e.classList.add(s);}
+
+/* ---------- viewer ---------- */
+const cv=$('#view'),cx=cv.getContext('2d');const img=new Image(),mk=new Image();img.src='raw44.jpg';mk.src='mask44.png';
+let mode='raw',tilesDone=0,curTile=-1,dotsShown=0,scanY=-1;
+const T=227,TS=303;
+function wcol(w){const s=[[60,[87,179,240]],[100,[94,230,200]],[140,[244,211,94]],[180,[244,166,74]]];w=Math.max(60,Math.min(180,w));for(let i=0;i<s.length-1;i++){if(w<=s[i+1][0]){const t=(w-s[i][0])/(s[i+1][0]-s[i][0]);const a=s[i][1],b=s[i+1][1];return `rgb(${a.map((v,k)=>Math.round(v+(b[k]-v)*t)).join(',')})`}}return 'rgb(244,166,74)';}
+let Z=1,OX=0,OY=0;
+function clampV(){const m=1024-1024/Z;OX=Math.max(0,Math.min(m,OX));OY=Math.max(0,Math.min(m,OY));}
+function render(){
+  cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#000';cx.fillRect(0,0,1024,1024);
+  cx.setTransform(Z,0,0,Z,-OX*Z,-OY*Z);cx.imageSmoothingQuality='high';
+  cx.globalAlpha=1;cx.drawImage(img,0,0,1024,1024);
+  if(mode==='seg'){
+    cx.save();cx.beginPath();for(let k=0;k<tilesDone;k++){const r=Math.floor(k/5),c=k%5;cx.rect(c*T,r*T,TS,TS);}cx.clip();cx.drawImage(mk,0,0,1024,1024);cx.restore();
+    if(curTile>=0){const r=Math.floor(curTile/5),c=curTile%5;cx.strokeStyle='rgba(94,230,200,.95)';cx.lineWidth=3/Z;cx.strokeRect(c*T+1.5,r*T+1.5,TS-3,TS-3);cx.fillStyle='rgba(94,230,200,.07)';cx.fillRect(c*T,r*T,TS,TS);}
+  }
+  if(mode==='mask'){cx.drawImage(mk,0,0,1024,1024);}
+  if(mode==='thk'){cx.globalAlpha=.35;cx.drawImage(mk,0,0,1024,1024);cx.globalAlpha=1;const rr=6/Math.sqrt(Z);
+    const n=Math.min(dotsShown,TH.pts.length);for(let i=0;i<n;i++){const p=TH.pts[i];cx.fillStyle=wcol(p[2]);cx.beginPath();cx.arc(p[0],p[1],rr,0,7);cx.fill();cx.strokeStyle='rgba(0,0,0,.55)';cx.lineWidth=1.5/Z;cx.stroke();}}
+}
+img.onload=render;
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{if(b.disabled)return;document.querySelectorAll('.seg button').forEach(x=>x.classList.remove('a'));b.classList.add('a');mode=b.dataset.v;$('#legend').style.display=mode==='thk'?'block':'none';render();});
+function view(v){document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('a',x.dataset.v===v));mode=v;$('#legend').style.display=v==='thk'?'block':'none';render();}
+cv.addEventListener('mousemove',e=>{const tip=$('#tip');if(mode!=='thk'){tip.style.display='none';return;}if(drag){tip.style.display='none';return;}const r=cv.getBoundingClientRect(),s=1024/r.width,x=OX+(e.clientX-r.left)*s/Z,y=OY+(e.clientY-r.top)*s/Z;let best=null,bd=14*s/Z;for(const p of TH.pts){const d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;best=p;}}if(best){tip.style.display='block';tip.style.left=e.clientX+14+'px';tip.style.top=e.clientY+10+'px';tip.textContent=`Local thickness ${best[2].toFixed(0)} nm`;}else tip.style.display='none';});
+cv.addEventListener('mouseleave',()=>$('#tip').style.display='none');
+function zoomAt(f,px,py){const nz=Math.max(1,Math.min(8,Z*f));const wx=OX+px/Z,wy=OY+py/Z;Z=nz;OX=wx-px/Z;OY=wy-py/Z;clampV();
+  $('#zLbl').textContent=Math.round(Z*100)+'%';cv.classList.toggle('zoomed',Z>1);cv.style.touchAction=Z>1?'none':'auto';
+  const um=6.92/Z;$('#hudl').textContent=`field of view ${um<1?(um*1000).toFixed(0)+' nm':um.toFixed(um<3?2:1)+' µm'}`;render();}
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),s=1024/r.width;zoomAt(Math.exp(-e.deltaY*0.0015),(e.clientX-r.left)*s,(e.clientY-r.top)*s);},{passive:false});
+let drag=null;
+cv.addEventListener('pointerdown',e=>{if(Z<=1)return;drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);cv.classList.add('drag');});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const r=cv.getBoundingClientRect(),s=1024/r.width;OX-=(e.clientX-drag.x)*s/Z;OY-=(e.clientY-drag.y)*s/Z;drag={x:e.clientX,y:e.clientY};clampV();render();});
+const endDrag=()=>{drag=null;cv.classList.remove('drag');};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('dblclick',e=>{const r=cv.getBoundingClientRect(),s=1024/r.width;if(Z>=8)zoomAt(1/8,512,512);else zoomAt(2,(e.clientX-r.left)*s,(e.clientY-r.top)*s);});
+$('#zIn').onclick=()=>zoomAt(1.6,512,512);$('#zOut').onclick=()=>zoomAt(1/1.6,512,512);$('#zFit').onclick=()=>zoomAt(1/Z,512,512);
+
+/* ---------- log & steps ---------- */
+const logEl=$('#log');let t0=0;
+function log(h){const d=document.createElement('div');d.className='l';const s=((performance.now()-t0)/1000).toFixed(1).padStart(5,' ');d.innerHTML=`<em>${s}s</em>  ${h}`;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;}
+function step(s,st){const li=document.querySelector(`.steps li[data-s="${s}"]`);li.classList.remove('on','ok');if(st)li.classList.add(st);}
+function status(t,c){$('#stxt').textContent=t;$('#status').className='status '+(c||'');}
+
+/* ---------- run: segmentation ---------- */
+let busy=false;
+$('#bSeg').onclick=async()=>{
+  if(busy)return;busy=true;$('#bSeg').disabled=true;$('#bThk').disabled=true;
+  logEl.innerHTML='';t0=performance.now();status('Segmenting…','run');
+  Object.keys(N).forEach(k=>setN(k));Object.keys(E).forEach(k=>setE(k));[...B.enc,...B.dec,bott,out].forEach(b=>setB(b));skips.forEach(s=>s.classList.remove('on'));uE.forEach(e=>e.classList.remove('on','ok'));
+  document.querySelectorAll('.steps li').forEach(l=>l.classList.remove('on','ok'));
+  mode='seg';tilesDone=0;curTile=-1;view('raw');mode='seg';
+  step('load','on');setN('load','on');$('#hudr').textContent='reading';
+  log('<b>load</b> Os80_IIb_44.nxs  →  2048 × 2048, uint16, 3.38 nm/px');await sleep(900);
+  log('<b>load</b> metadata: Charité · lung, alveolar region · OsO₄ 80');await sleep(500);
+  setN('load','ok');step('load','ok');setE('e1','on');step('prep','on');setN('rs','on');await sleep(300);
+  log('<b>prep</b> resample 3.38 → 8 nm/px  →  865 × 865');await sleep(800);
+  setE('e1','ok');setN('rs','ok');setE('e2','on');setN('ctx','on');
+  log('<b>prep</b> CLAHE contrast · channel 2: distance to air · channel 3: distance to dark bodies');await sleep(900);
+  setE('e2','ok');setN('ctx','ok');step('prep','ok');setE('e3','on');step('unet','on');
+  log('<b>unet</b> load unet_final.pt  (ResNet18 encoder, ImageNet init, trained on 9 annotated images)');await sleep(500);
+  $('#hudr').textContent='inference';
+  for(let t=0;t<25;t++){
+    curTile=t;render();
+    const k=t%9;B.enc.forEach((b,i)=>setB(b,i<=Math.min(k,4)?(i===Math.min(k,4)?'on':'ok'):null));
+    setB(bott,k>=5?(k===5?'on':'ok'):null);
+    B.dec.forEach((b,i)=>setB(b,k>=6+i?(k===6+i?'on':'ok'):null));skips.forEach((s,i)=>s.classList.toggle('on',k===6+i));uE.forEach((e,i)=>e.classList.toggle('on',i<k&&k<5));
+    setB(out,k===8?'on':null);
+    if(t%5===0||t===24)log(`<b>unet</b> tile ${String(t+1).padStart(2,' ')}/25  ·  256 × 256 patch  ·  p(membrane) → map`);
+    await sleep(170);tilesDone=t+1;render();
+  }
+  curTile=-1;render();[...B.enc,...B.dec,bott,out].forEach(b=>setB(b,'ok'));skips.forEach(s=>s.classList.remove('on'));
+  setE('e3','ok');step('unet','ok');step('post','on');setE('e4','on');setN('tile','on');
+  log('<b>post</b> stitch 25 tiles with overlap (stride 192)  →  probability map');await sleep(700);
+  setE('e4','ok');setN('tile','ok');setE('e5','on');setN('hyst','on');
+  log('<b>post</b> hysteresis threshold hi 0.50 / lo 0.30 · drop pieces shorter than 1 µm');await sleep(800);
+  setE('e5','ok');setN('hyst','ok');step('post','ok');
+  log('<b>done</b> membrane mask: <b>3 pieces · 2.36 µm²</b> · mean confidence 0.77');
+  mode='mask';document.querySelector('[data-v="mask"]').disabled=false;view('mask');
+  $('#hudr').textContent='membrane found';status('Membrane found','done');
+  $('#bThk').disabled=false;$('#bSeg').disabled=false;$('#bSeg').lastChild.textContent='Run again';busy=false;
+};
+
+/* ---------- run: thickness ---------- */
+$('#bThk').onclick=async()=>{
+  if(busy)return;busy=true;$('#bThk').disabled=true;$('#bSeg').disabled=true;status('Measuring…','run');
+  ['cl','norm','edge','stat','rep'].forEach(k=>setN(k));['e6','e7','e8','e9','e10'].forEach(k=>setE(k));
+  setE('e6','on');step('cl','on');setN('cl','on');
+  log('<b>measure</b> skeletonise mask  →  centre-line, tangent from 100 nm window');await sleep(900);
+  setE('e6','ok');setN('cl','ok');setE('e7','on');setN('norm','on');
+  log('<b>measure</b> sample intensity profiles perpendicular to the centre-line every 40 nm (±500 nm)');await sleep(900);
+  setE('e7','ok');setN('norm','ok');step('cl','ok');setE('e8','on');setN('edge','on');step('edge','on');
+  dotsShown=0;view('thk');document.querySelector('[data-v="thk"]').disabled=false;
+  const n=TH.pts.length;const chunk=RM?n:12;
+  for(let i=0;i<n;i+=chunk){dotsShown=i+chunk;render();if(i%120===0)log(`<b>measure</b> tracking both borders on raw intensity · ${Math.min(i+chunk,n)}/${n} profiles`);await sleep(28);}
+  dotsShown=n;render();
+  log(`<b>measure</b> ${n} accepted · 41 rejected (image edge 29 · search limit 9 · low support 3)`);
+  setE('e8','ok');setN('edge','ok');step('edge','ok');setE('e9','on');setN('stat','on');step('stats','on');await sleep(700);
+  log(`<b>stats</b> median <b>${TH.median} nm</b> · P10–P90 ${TH.p10}–${TH.p90} nm · mean ${TH.mean} nm`);
+  setE('e9','ok');setN('stat','ok');setE('e10','on');setN('rep','on');await sleep(600);
+  log('<b>report</b> thickness map · histogram · Os80_IIb_44_thickness_tracked.csv');
+  setE('e10','ok');setN('rep','ok');step('stats','ok');
+  showResults();status('Done','done');$('#hudr').textContent=`median ${TH.median} nm`;
+  $('#bSeg').disabled=false;busy=false;
+};
+
+/* ---------- results ---------- */
+function count(elm,to,dec,suf){if(RM){elm.innerHTML=to.toFixed(dec)+suf;return;}const s=performance.now();(function f(){const k=Math.min(1,(performance.now()-s)/900),e=1-Math.pow(1-k,3);elm.innerHTML=(to*e).toFixed(dec)+suf;if(k<1)requestAnimationFrame(f);})();}
+function showResults(){
+  const c=$('#resCard');c.classList.remove('locked');
+  count($('#kMed'),TH.median,1,'<small>nm</small>');
+  $('#kRng').innerHTML=`${Math.round(TH.p10)}–${Math.round(TH.p90)}<small>nm</small>`;
+  count($('#kN'),TH.n,0,'');count($('#kF1'),0.92,2,'');
+  drawHist();c.scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});
+}
+function drawHist(){
+  const h=$('#hist');h.innerHTML='';const W=520,H=230,L=40,R=10,Tp=10,Bm=34;const e=TH.edges,v=TH.hist;const mx=Math.max(...v);
+  const xs=x=>L+(x-e[0])/(e[e.length-1]-e[0])*(W-L-R),ys=y=>H-Bm-y/mx*(H-Bm-Tp);
+  const g=document.createElementNS(NS,'g');g.setAttribute('class','axis');h.appendChild(g);
+  [0,20,40,60].forEach(t=>{if(t>mx)return;const y=ys(t);const ln=document.createElementNS(NS,'line');ln.setAttribute('x1',L);ln.setAttribute('x2',W-R);ln.setAttribute('y1',y);ln.setAttribute('y2',y);ln.setAttribute('stroke-opacity',t?0.5:1);g.appendChild(ln);const tx=document.createElementNS(NS,'text');tx.setAttribute('x',L-6);tx.setAttribute('y',y+3.5);tx.setAttribute('text-anchor','end');tx.textContent=t;g.appendChild(tx);});
+  [40,80,120,160,200].forEach(t=>{const tx=document.createElementNS(NS,'text');tx.setAttribute('x',xs(t));tx.setAttribute('y',H-Bm+16);tx.setAttribute('text-anchor','middle');tx.textContent=t;g.appendChild(tx);});
+  const al=document.createElementNS(NS,'text');al.setAttribute('x',(W+L)/2);al.setAttribute('y',H-4);al.setAttribute('text-anchor','middle');al.textContent='local thickness (nm)';g.appendChild(al);
+  const yl=document.createElementNS(NS,'text');yl.setAttribute('x',4);yl.setAttribute('y',Tp+4);yl.textContent='profiles';g.appendChild(yl);
+  v.forEach((c,i)=>{const x0=xs(e[i])+1,x1=xs(e[i+1])-1,y=ys(c);const r=document.createElementNS(NS,'rect');r.setAttribute('class','hbar');r.setAttribute('x',x0);r.setAttribute('width',Math.max(1,x1-x0));r.setAttribute('rx',2);
+    r.setAttribute('y',H-Bm);r.setAttribute('height',0);h.appendChild(r);
+    const fin=()=>{r.setAttribute('y',y);r.setAttribute('height',Math.max(0,H-Bm-y));};
+    if(RM)fin();else setTimeout(()=>{r.style.transition='y .6s ease-out,height .6s ease-out';fin();},40+i*35);
+    const hit=document.createElementNS(NS,'rect');hit.setAttribute('x',x0-1);hit.setAttribute('width',x1-x0+2);hit.setAttribute('y',Tp);hit.setAttribute('height',H-Bm-Tp);hit.setAttribute('fill','transparent');h.appendChild(hit);
+    hit.addEventListener('mousemove',ev=>{const t=$('#tip');t.style.display='block';t.style.left=ev.clientX+12+'px';t.style.top=ev.clientY+10+'px';t.textContent=`${e[i]}–${e[i+1]} nm: ${c} profiles`;r.style.fill='var(--acc)';});
+    hit.addEventListener('mouseleave',()=>{$('#tip').style.display='none';r.style.fill='';});
+  });
+  const mx2=xs(TH.median);const ml=document.createElementNS(NS,'line');ml.setAttribute('x1',mx2);ml.setAttribute('x2',mx2);ml.setAttribute('y1',Tp);ml.setAttribute('y2',H-Bm);ml.setAttribute('stroke','var(--warm)');ml.setAttribute('stroke-width',2);ml.setAttribute('stroke-dasharray','4 4');h.appendChild(ml);
+  const mt=document.createElementNS(NS,'text');mt.setAttribute('x',mx2+6);mt.setAttribute('y',Tp+12);mt.setAttribute('fill','var(--ink)');mt.setAttribute('font-size','11');mt.textContent=`median ${TH.median} nm`;h.appendChild(mt);
+}
+$('#drop').onclick=()=>{log('<em>Upload is disabled in this demo. The live app accepts any TEM .nxs file.</em>');};
+</script>
+</body>
+</html>
