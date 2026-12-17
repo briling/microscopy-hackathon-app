@@ -6,8 +6,9 @@ From this directory, run the app with uv:
 uv run --no-project --with-requirements requirements.txt streamlit run streamlit_app.py
 ```
 
-Upload one TEM NeXus (`.nxs`) file to preview its Event1 image and see the
-pixel size in nanometers alongside the field of view in micrometers. Open
+Upload one TEM NeXus (`.nxs`) file or select **use example** to open the bundled
+`Os80_IIb_46.nxs`. The app shows the Event1 image and the pixel size in
+nanometers alongside the field of view in micrometers. Open
 **NeXus metadata** below the image for image dimensions and any available
 instrument and processing details.
 

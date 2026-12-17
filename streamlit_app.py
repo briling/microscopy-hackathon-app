@@ -7,6 +7,9 @@ from PIL import Image
 from bmseg.io.nexus import NexusImage
 
 
+EXAMPLE_PATH = Path(__file__).parent / "examples" / "Os80_IIb_46.nxs"
+
+
 def metadata_text(value: object) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
@@ -16,21 +19,49 @@ def metadata_text(value: object) -> str:
 st.set_page_config(page_title="Microscopy image preview")
 st.title("Microscopy image preview")
 
-uploaded_file = st.file_uploader(
-    "Upload one NeXus file",
+
+upload_column, example_column = st.columns([3, 1], vertical_alignment="center")
+if example_column.button("Example"):
+    st.session_state.using_example = True
+    # A new uploader key clears any previously uploaded file.
+    st.session_state.upload_revision = st.session_state.get("upload_revision", 0) + 1
+
+
+uploaded_file = upload_column.file_uploader(
+    "Upload one NeXus file or use an example",
     type=["nxs"],
     accept_multiple_files=False,
+    key=f"nexus_upload_{st.session_state.get('upload_revision', 0)}",
 )
 if uploaded_file is not None:
+    st.session_state.using_example = False
+
+using_example = st.session_state.get("using_example", False)
+if using_example or uploaded_file is not None:
     try:
-        with TemporaryDirectory() as temp_dir:
-            path = Path(temp_dir) / "upload.nxs"
-            path.write_bytes(uploaded_file.getbuffer())
-            nexus_image = NexusImage(path)
+        if using_example:
+            nexus_image = NexusImage(EXAMPLE_PATH)
+        else:
+            with TemporaryDirectory() as temp_dir:
+                path = Path(temp_dir) / "upload.nxs"
+                path.write_bytes(uploaded_file.getbuffer())
+                nexus_image = NexusImage(path)
         preview = Image.fromarray(nexus_image.image)
     except (OSError, KeyError, TypeError, ValueError):
-        st.error("Could not read the image from this NeXus file. Upload a TEM .nxs file with an Event1 image.")
+        if using_example:
+            st.error("Could not read the bundled example NeXus file.")
+        else:
+            st.error("Could not read the image from this NeXus file. Upload a TEM .nxs file with an Event1 image.")
     else:
+        if using_example:
+            st.download_button(
+                f"Example file: {EXAMPLE_PATH.name}",
+                data=EXAMPLE_PATH.read_bytes(),
+                file_name=EXAMPLE_PATH.name,
+                type="tertiary",
+                on_click="ignore",
+            )
+
         width = nexus_image.pixel_width_nm
         height = nexus_image.pixel_height_nm
         field_width = nexus_image.field_width_um
