@@ -15,7 +15,7 @@ nanometers alongside the field of view in micrometers. Open
 instrument and processing details.
 
 Select **Find the basement membrane!** to run the final U-Net on the current
-image. The red overlay appears below the button at the original image resolution.
+image. The red overlay appears above the button at the original image resolution.
 The app loads the saved final checkpoint from `models/unet_final.pt` and uses the
 same preprocessing, tiled prediction, and post-processing as
 `scripts/predict_from_checkpoints.py --sets final` in the hackathon repository.

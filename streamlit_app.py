@@ -95,13 +95,14 @@ if using_example or uploaded_file is not None:
         if field_width is not None and field_height is not None:
             calibration += f"  |  Field of view: {field_width:.4g}×{field_height:.4g} µm"
 
+        prediction_area = st.container()
         if st.button("Find the basement membrane!"):
             clear_prediction()
             if width is None or not isfinite(width) or width <= 0:
                 st.error("The U-Net requires a positive pixel width in nanometers.")
             else:
                 try:
-                    with st.spinner("Finding the basement membrane…"):
+                    with st.spinner("Looking for the basement membrane…"):
                         mask, _ = load_final_model().predict(nexus_image.image, width)
                         original = preview.convert("RGB")
                         red = Image.new("RGB", original.size, (255, 0, 0))
@@ -112,7 +113,7 @@ if using_example or uploaded_file is not None:
                 except (ImportError, OSError, RuntimeError, ValueError) as error:
                     st.error(f"Could not run the final U-Net: {error}")
 
-        if "membrane_mask" in st.session_state and st.button("determine thinkness"):
+        if "membrane_mask" in st.session_state and prediction_area.button("Analyse the membrane thickness"):
             st.session_state.pop("thickness_figures", None)
             try:
                 with st.spinner("Determining membrane thickness…"):
@@ -126,9 +127,9 @@ if using_example or uploaded_file is not None:
                 st.error(f"Could not determine membrane thickness: {error}")
 
         if "membrane_overlay" in st.session_state:
-            st.image(
+            prediction_area.image(
                 st.session_state["membrane_overlay"],
-                caption="U-Net prediction in red",
+                caption="Prediction in red",
                 output_format="PNG",
             )
 
