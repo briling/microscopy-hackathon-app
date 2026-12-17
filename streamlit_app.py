@@ -113,7 +113,7 @@ if using_example or uploaded_file is not None:
                 except (ImportError, OSError, RuntimeError, ValueError) as error:
                     st.error(f"Could not run the final U-Net: {error}")
 
-        if "membrane_mask" in st.session_state and prediction_area.button("Analyse the membrane thickness"):
+        if "membrane_mask" in st.session_state and prediction_area.button("Analyze the membrane thickness"):
             st.session_state.pop("thickness_figures", None)
             try:
                 with st.spinner("Determining membrane thickness…"):
