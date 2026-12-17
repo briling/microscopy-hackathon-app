@@ -106,10 +106,20 @@ The app needs a host that runs a Python web server with about 2 GB of RAM for
 PyTorch. Streamlit Community Cloud only runs Streamlit apps, so it cannot host
 this one. Options:
 
-- **Hugging Face Spaces (Docker type).** Free, with a public URL. The Space
-  needs a `Dockerfile` that installs `requirements.txt` and runs
-  `uvicorn server:app --host 0.0.0.0 --port 7860`. A tested setup will be added
-  under `deploy/huggingface/`.
+- **Hugging Face Spaces (Docker type), the live deployment.** The app runs at
+  [huggingface.co/spaces/kmoral/lamina](https://huggingface.co/spaces/kmoral/lamina).
+  Docker Spaces need a Hugging Face PRO or Team account. `deploy/huggingface/`
+  holds the `Dockerfile`, the Space card (`README.md`) and `deploy.sh`. To deploy
+  or update the Space, run from the repository root:
+
+  ```bash
+  uvx --from huggingface_hub hf auth login        # once, with a write token
+  bash deploy/huggingface/deploy.sh kmoral/lamina
+  ```
+
+  The script uploads only what the Space needs, and only what changed. It was
+  tested in Docker with the Space's CPU tier (2 CPUs): the example segments in
+  about 7 s and measures in about 9 s.
 - **Render, Railway or Fly.io.** General app hosts with a similar setup. Free
   tiers are smaller and may sleep when idle.
 - **A FAIRmat or HU server.** Run uvicorn behind the institute's web server,

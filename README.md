@@ -11,7 +11,12 @@ Built at the [ML for Microscopy Hackathon 3](https://kaliningroup.github.io/mic_
 The full project, with training, cross-validation and analysis, is at
 [GinzburgLev/microscopy-hackathon](https://github.com/GinzburgLev/microscopy-hackathon).
 
+**Try it online:** [huggingface.co/spaces/kmoral/lamina](https://huggingface.co/spaces/kmoral/lamina).
+The Space sleeps when idle, so the first visit can take about a minute.
+
 ## Quick start
+
+To run it on your own computer:
 
 ```bash
 uv venv --python 3.13
@@ -64,6 +69,7 @@ thresholds. It is a measurement aid, not a diagnosis.
 | `bmseg/` | The science code: NeXus loader, U-Net, post-processing, centre-lines, thickness analysis |
 | `models/unet_final.pt` | Final U-Net trained on all 9 annotated images |
 | `examples/Os80_IIb_46.nxs` | Example TEM image |
+| `deploy/huggingface/` | Dockerfile, Space card and upload script for the Hugging Face Space |
 | `streamlit_app.py` | The earlier Streamlit interface (see below) |
 
 `bmseg/` bundles code from `microscopy-hackathon`: `NexusImage` and its utility
@@ -83,7 +89,8 @@ metadata:
 It can be deployed on
 [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy)
 with `streamlit_app.py` as the main file and Python 3.13. The Lamina app needs a
-host that runs a Python web server instead (see `web/README.md`).
+host that runs a Python web server instead. It is deployed as a Hugging Face
+Docker Space (see `web/README.md`).
 
 ## Team and data
 
