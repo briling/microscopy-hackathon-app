@@ -1,0 +1,33 @@
+{
+  "data_dir": "../../data/TEM_nxs_files",
+  "prediction_dir": "../../results/predictions/unet/final",
+  "output_dir": "../../results/thickness/unet/final",
+  "show": false,
+  "excluded_image_ids": [1, 5, 10, 32, 33, 40, 41],
+  "annotation_continuity": {
+    "connection_distance_nm": 100.0
+  },
+  "centerline_preprocessing": {
+    "terminal_spur_max_length_nm": 250.0,
+    "centerline_smoothing_scale_nm": 100.0,
+    "centerline_max_displacement_nm": 50.0
+  },
+  "sampling": {
+    "spacing_nm": 40.0,
+    "tangent_radius_nm": 100.0,
+    "half_length_nm": 500.0,
+    "average_nm": 30.0
+  },
+  "tracking": {
+    "smooth_nm": 8.0,
+    "along_nm": 200.0,
+    "min_width_nm": 30.0,
+    "max_width_nm": 1000.0,
+    "continuity_nm": 15.0,
+    "center_tolerance_nm": 50.0,
+    "min_gradient": 0.00015,
+    "min_contrast": 0.0015,
+    "polarity": "any",
+    "width_penalty": 0.25
+  }
+}

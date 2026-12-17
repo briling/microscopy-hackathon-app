@@ -31,6 +31,8 @@ def load_final_model():
 
 def clear_prediction() -> None:
     st.session_state.pop("membrane_overlay", None)
+    st.session_state.pop("membrane_mask", None)
+    st.session_state.pop("thickness_figures", None)
 
 
 st.set_page_config(page_title="AI-Powered Basement Membrane Segmentation and Quantification")
@@ -106,8 +108,22 @@ if using_example or uploaded_file is not None:
                         st.session_state["membrane_overlay"] = Image.composite(
                             red, original, Image.fromarray(mask)
                         )
+                        st.session_state["membrane_mask"] = mask
                 except (ImportError, OSError, RuntimeError, ValueError) as error:
                     st.error(f"Could not run the final U-Net: {error}")
+
+        if "membrane_mask" in st.session_state and st.button("determine thinkness"):
+            st.session_state.pop("thickness_figures", None)
+            try:
+                with st.spinner("Determining membrane thickness…"):
+                    from bmseg.thickness_report import thickness_figures
+
+                    filename = EXAMPLE_PATH.name if using_example else uploaded_file.name
+                    st.session_state["thickness_figures"] = thickness_figures(
+                        nexus_image, st.session_state["membrane_mask"], filename
+                    )
+            except (ImportError, OSError, RuntimeError, ValueError) as error:
+                st.error(f"Could not determine membrane thickness: {error}")
 
         if "membrane_overlay" in st.session_state:
             st.image(
@@ -115,6 +131,9 @@ if using_example or uploaded_file is not None:
                 caption="U-Net prediction in red",
                 output_format="PNG",
             )
+
+        for caption, figure in st.session_state.get("thickness_figures", ()):
+            st.image(figure, caption=caption, output_format="PNG")
 
         st.text(calibration)
         st.image(preview)

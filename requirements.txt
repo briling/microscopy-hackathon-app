@@ -2,6 +2,7 @@
 streamlit==1.66.0
 Pillow
 h5py
+matplotlib>=3.11.2
 numpy
 scipy
 scikit-image==0.26.0

@@ -20,8 +20,12 @@ The app loads the saved final checkpoint from `models/unet_final.pt` and uses th
 same preprocessing, tiled prediction, and post-processing as
 `scripts/predict_from_checkpoints.py --sets final` in the hackathon repository.
 
+After prediction, select **determine thinkness** to run the hackathon's
+thickness analysis on the current mask. The thickness report, profile and
+fragment summary, and accepted width statistics appear beneath the red overlay.
+
 The app bundles `NexusImage` and its utility from `microscopy-hackathon` at
-commit `8afc7ac`, plus the U-Net and its dependencies from commit `250ee7c`,
+commit `8afc7ac`, plus the U-Net and thickness analysis from commit `250ee7c`,
 so it can run from a standalone repository.
 
 To deploy on [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy),
