@@ -133,7 +133,7 @@ if using_example or uploaded_file is not None:
                 output_format="PNG",
             )
 
-        for caption, figure in st.session_state.get("thickness_figures", ()):
+        for caption, figure in st.session_state.get("thickness_figures", ())[:1]:
             st.image(figure, caption=caption, output_format="PNG")
 
         st.text(calibration)
